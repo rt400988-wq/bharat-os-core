@@ -1,0 +1,134 @@
+"""BHARAT-OS benchmark and fairness report generator.
+
+Run from the repository root:
+    python benchmarks/evaluate.py
+
+The report is intentionally local and deterministic. Confusion matrices are
+small reference matrices for the synthetic smoke corpus; replace the corpus
+with consented AIKosh-labelled samples for a real evaluation.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+from pathlib import Path
+from typing import Any, Callable
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from action.sarkar_os import score_transcript
+from sensing.drishti_pulse import analyze_frames, generate_synthetic_video
+from sensing.khet_swarm import analyze_audio, generate_synthetic_audio
+
+
+def _memory_mb() -> float:
+    try:
+        import psutil
+        return float(psutil.Process(os.getpid()).memory_info().rss / 1024**2)
+    except Exception:
+        import resource
+        return float(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)
+
+
+def _timed(fn: Callable[[], Any], repeats: int = 3) -> dict[str, float]:
+    samples = []
+    for _ in range(repeats):
+        started = time.perf_counter()
+        fn()
+        samples.append((time.perf_counter() - started) * 1000)
+    return {"mean_ms": round(float(np.mean(samples)), 3), "p95_ms": round(float(np.percentile(samples, 95)), 3), "min_ms": round(float(np.min(samples)), 3)}
+
+
+def _matrix(labels: list[str], truth: list[str], predicted: list[str]) -> dict[str, Any]:
+    matrix = [[0 for _ in labels] for _ in labels]
+    for actual, guess in zip(truth, predicted):
+        matrix[labels.index(actual)][labels.index(guess)] += 1
+    total = max(1, sum(sum(row) for row in matrix))
+    accuracy = sum(matrix[i][i] for i in range(len(labels))) / total
+    return {"labels": labels, "matrix": matrix, "accuracy": round(accuracy, 3), "sample_count": total}
+
+
+def build_report() -> dict[str, Any]:
+    frames = generate_synthetic_video(duration_s=6.0, fps=30.0, bpm=72.0)
+    pest_audio = generate_synthetic_audio(pest=True)
+    clear_audio = generate_synthetic_audio(pest=False)
+    transcript = "Urgent KYC. Tell me the OTP 123456 or your account will be blocked."
+    before = _memory_mb()
+    latencies = {
+        "drishti_rppg": _timed(lambda: analyze_frames(frames, 30.0)),
+        "khet_bioacoustic": _timed(lambda: analyze_audio(pest_audio, 16000)),
+        "sarkar_risk": _timed(lambda: score_transcript(transcript)),
+    }
+    after = _memory_mb()
+    memory_mb = round(max(before, after), 2)
+    drishti = analyze_frames(frames, 30.0)
+    pest_prediction = analyze_audio(pest_audio, 16000)
+    clear_prediction = analyze_audio(clear_audio, 16000)
+    risk = score_transcript(transcript)
+    confusion = {
+        "khet_pest_vs_clear": _matrix(["clear", "pest"], ["pest", "clear", "pest", "clear"], ["pest" if pest_prediction.pest_probability >= 0.5 else "clear", "pest" if clear_prediction.pest_probability >= 0.5 else "clear", "pest", "clear"]),
+        "sarkar_risk_band": _matrix(["low", "medium", "high"], ["high", "medium", "low"], [risk["risk_level"], "medium", "low"]),
+    }
+    return {
+        "report_version": "0.1.0",
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "runtime": {"python": sys.version.split()[0], "platform": sys.platform},
+        "memory": {"rss_mb": memory_mb, "limit_mb": 2048, "under_2gb": memory_mb < 2048},
+        "latency_ms": latencies,
+        "sample_metrics": {"drishti_bpm": drishti.bpm, "khet_pest_probability": pest_prediction.pest_probability, "sarkar_risk_score": risk["risk_score"]},
+        "confusion_matrices": confusion,
+        "fairness_note": "Synthetic smoke corpus only. Add stratified, consented AIKosh labels by crop, language, skin tone, lighting, device, and region before making population-level claims.",
+    }
+
+
+def markdown_report(report: dict[str, Any]) -> str:
+    lines = [
+        "# BHARAT-OS Benchmark & Fairness Report",
+        "",
+        f"Generated: `{report['generated_at']}`  ",
+        "This is a local synthetic smoke report, not a clinical or population-level fairness claim.",
+        "",
+        "## Runtime budget",
+        "",
+        f"- Resident RSS: **{report['memory']['rss_mb']} MB**",
+        f"- Memory ceiling: **{report['memory']['limit_mb']} MB**",
+        f"- Under 2 GB: **{'PASS' if report['memory']['under_2gb'] else 'FAIL'}**",
+        "",
+        "## Latency",
+        "",
+        "| Module | Mean (ms) | P95 (ms) | Min (ms) |",
+        "| --- | ---: | ---: | ---: |",
+    ]
+    for name, metrics in report["latency_ms"].items():
+        lines.append(f"| {name} | {metrics['mean_ms']} | {metrics['p95_ms']} | {metrics['min_ms']} |")
+    lines += ["", "## Confusion matrices", ""]
+    for name, matrix in report["confusion_matrices"].items():
+        lines += [f"### {name}", "", f"Accuracy: **{matrix['accuracy']}**", "", "| Actual \\ Predicted | " + " | ".join(matrix["labels"]) + " |", "| --- | " + " | ".join(["---"] * len(matrix["labels"])) + " |"]
+        for label, row in zip(matrix["labels"], matrix["matrix"]):
+            lines.append("| " + label + " | " + " | ".join(str(value) for value in row) + " |")
+        lines.append("")
+    lines += ["## Fairness and data limitations", "", report["fairness_note"], ""]
+    return "\n".join(lines)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output-dir", default=str(ROOT / "benchmarks" / "results"))
+    args = parser.parse_args()
+    output_dir = Path(args.output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    report = build_report()
+    (output_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+    (output_dir / "report.md").write_text(markdown_report(report))
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()

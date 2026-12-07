@@ -1,0 +1,82 @@
+{
+  "report_version": "0.1.0",
+  "generated_at": "2026-12-07T17:29:45Z",
+  "runtime": {
+    "python": "3.12.3",
+    "platform": "linux"
+  },
+  "memory": {
+    "rss_mb": 257.02,
+    "limit_mb": 2048,
+    "under_2gb": true
+  },
+  "latency_ms": {
+    "drishti_rppg": {
+      "mean_ms": 15.124,
+      "p95_ms": 15.271,
+      "min_ms": 14.853
+    },
+    "khet_bioacoustic": {
+      "mean_ms": 377.012,
+      "p95_ms": 993.963,
+      "min_ms": 13.929
+    },
+    "sarkar_risk": {
+      "mean_ms": 0.05,
+      "p95_ms": 0.121,
+      "min_ms": 0.007
+    }
+  },
+  "sample_metrics": {
+    "drishti_bpm": 70.0,
+    "khet_pest_probability": 0.5302363038063049,
+    "sarkar_risk_score": 60
+  },
+  "confusion_matrices": {
+    "khet_pest_vs_clear": {
+      "labels": [
+        "clear",
+        "pest"
+      ],
+      "matrix": [
+        [
+          2,
+          0
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "accuracy": 1.0,
+      "sample_count": 4
+    },
+    "sarkar_risk_band": {
+      "labels": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "matrix": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          0,
+          1
+        ]
+      ],
+      "accuracy": 1.0,
+      "sample_count": 3
+    }
+  },
+  "fairness_note": "Synthetic smoke corpus only. Add stratified, consented AIKosh labels by crop, language, skin tone, lighting, device, and region before making population-level claims."
+}

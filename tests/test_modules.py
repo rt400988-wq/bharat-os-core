@@ -1,4 +1,5 @@
-from action.sarkar_os import match_schemes, redact_pii, score_transcript
+from action.sarkar_os import evaluate_kcc_scheme_queries, match_schemes, redact_pii, score_transcript
+from datasets.aikosh_adapter import KCCRecord, load_kcc_slice, select_stratified_records
 from sensing.drishti_pulse import analyze_frames, generate_synthetic_video
 from sensing.khet_swarm import analyze_audio, generate_synthetic_audio
 
@@ -34,3 +35,26 @@ def test_scam_risk_detects_otp_pressure():
     result = score_transcript("Urgent KYC: share your OTP 123456 or account will be blocked")
     assert result["risk_level"] == "high"
     assert result["risk_score"] >= 55
+
+
+def test_kcc_fallback_is_deterministic_and_sanitized():
+    first = load_kcc_slice(limit=5, api_key="")
+    second = load_kcc_slice(limit=5, api_key="")
+    assert first.source == second.source == "synthetic_fallback"
+    assert [item.to_dict() for item in first.records] == [item.to_dict() for item in second.records]
+    assert all("9876543210" not in item.query + item.answer for item in first.records)
+
+
+def test_kcc_selection_prioritizes_up_districts():
+    records = [
+        KCCRecord("other", "Pune", "Maharashtra", "cotton", "kharif", "q", "a"),
+        KCCRecord("up", "Lucknow", "Uttar Pradesh", "wheat", "rabi", "q", "a"),
+    ]
+    assert select_stratified_records(records, limit=1)[0].district == "Lucknow"
+
+
+def test_kcc_scheme_evaluation_finds_all_smoke_topics():
+    result = evaluate_kcc_scheme_queries(load_kcc_slice(limit=64, api_key=""))
+    assert result["by_topic"]["pm-kisan"]["queries"] >= 1
+    assert result["by_topic"]["crop-insurance"]["queries"] >= 1
+    assert result["by_topic"]["state-subsidy"]["queries"] >= 1

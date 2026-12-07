@@ -1,29 +1,29 @@
 {
   "report_version": "0.1.0",
-  "generated_at": "2026-12-07T17:29:45Z",
+  "generated_at": "2026-12-07T18:02:32Z",
   "runtime": {
     "python": "3.12.3",
     "platform": "linux"
   },
   "memory": {
-    "rss_mb": 257.02,
+    "rss_mb": 259.37,
     "limit_mb": 2048,
     "under_2gb": true
   },
   "latency_ms": {
     "drishti_rppg": {
-      "mean_ms": 15.124,
-      "p95_ms": 15.271,
-      "min_ms": 14.853
+      "mean_ms": 13.223,
+      "p95_ms": 13.639,
+      "min_ms": 12.86
     },
     "khet_bioacoustic": {
-      "mean_ms": 377.012,
-      "p95_ms": 993.963,
-      "min_ms": 13.929
+      "mean_ms": 352.093,
+      "p95_ms": 926.263,
+      "min_ms": 14.262
     },
     "sarkar_risk": {
-      "mean_ms": 0.05,
-      "p95_ms": 0.121,
+      "mean_ms": 0.051,
+      "p95_ms": 0.125,
       "min_ms": 0.007
     }
   },
@@ -78,5 +78,78 @@
       "sample_count": 3
     }
   },
-  "fairness_note": "Synthetic smoke corpus only. Add stratified, consented AIKosh labels by crop, language, skin tone, lighting, device, and region before making population-level claims."
+  "kcc_provenance": {
+    "dataset_id": "533a1a9c-0e1a-4242-b8ab-92fffb50ef13",
+    "dataset_name": "Kisan Call Centre (KCC) - Transcripts of farmers queries and answers",
+    "license": "Open Government License, India",
+    "source": "synthetic_fallback",
+    "record_count": 5,
+    "district_count": 3,
+    "crop_count": 4,
+    "up_priority_hits": 5,
+    "districts": [
+      "Barabanki",
+      "Lucknow",
+      "Sitapur"
+    ],
+    "crops": [
+      "mustard",
+      "potato",
+      "rice",
+      "wheat"
+    ],
+    "metadata_available": false
+  },
+  "kcc_advisory_evaluation": {
+    "records": 5,
+    "nonempty_advisories": 5,
+    "grounded_source_hits": 5
+  },
+  "kcc_scheme_evaluation": {
+    "dataset_id": "533a1a9c-0e1a-4242-b8ab-92fffb50ef13",
+    "license": "Open Government License, India",
+    "source": "synthetic_fallback",
+    "evaluated_records": 5,
+    "by_topic": {
+      "pm-kisan": {
+        "queries": 1,
+        "answer_signal": 1,
+        "coverage": 1.0
+      },
+      "crop-insurance": {
+        "queries": 1,
+        "answer_signal": 1,
+        "coverage": 1.0
+      },
+      "state-subsidy": {
+        "queries": 1,
+        "answer_signal": 1,
+        "coverage": 1.0
+      }
+    },
+    "examples": [
+      {
+        "topic": "crop-insurance",
+        "record_id": "synthetic-04",
+        "district": "Barabanki",
+        "query": "\u092b\u0938\u0932 \u092c\u0940\u092e\u093e \u092f\u094b\u091c\u0928\u093e \u092e\u0947\u0902 \u0928\u0941\u0915\u0938\u093e\u0928 \u0915\u0940 \u0938\u0942\u091a\u0928\u093e \u0915\u0948\u0938\u0947 \u0926\u0947\u0902?",
+        "answer_signal": true
+      },
+      {
+        "topic": "state-subsidy",
+        "record_id": "synthetic-05",
+        "district": "Sitapur",
+        "query": "Are there state subsidy options for drip irrigation?",
+        "answer_signal": true
+      },
+      {
+        "topic": "pm-kisan",
+        "record_id": "synthetic-03",
+        "district": "Lucknow",
+        "query": "PM-KISAN payment is pending, where should I verify?",
+        "answer_signal": true
+      }
+    ]
+  },
+  "fairness_note": "KCC query-answer coverage is not a clinical or population-level fairness claim. Add stratified, consented labels by crop, language, skin tone, lighting, device, and region before making population-level claims."
 }

@@ -23,9 +23,10 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from action.sarkar_os import score_transcript
+from action.sarkar_os import evaluate_kcc_scheme_queries, score_transcript
+from datasets.aikosh_adapter import load_kcc_slice
 from sensing.drishti_pulse import analyze_frames, generate_synthetic_video
-from sensing.khet_swarm import analyze_audio, generate_synthetic_audio
+from sensing.khet_swarm import advisory_for_crop, analyze_audio, generate_synthetic_audio
 
 
 def _memory_mb() -> float:
@@ -56,6 +57,14 @@ def _matrix(labels: list[str], truth: list[str], predicted: list[str]) -> dict[s
 
 
 def build_report() -> dict[str, Any]:
+    kcc_slice = load_kcc_slice(limit=64)
+    kcc_scheme = evaluate_kcc_scheme_queries(kcc_slice)
+    advisory_hits = 0
+    advisory_source_hits = 0
+    for record in kcc_slice.records:
+        advisory = advisory_for_crop(record.crop, record.language, "pest anomaly", kcc_slice)
+        advisory_hits += int(bool(advisory.get("message")))
+        advisory_source_hits += int(advisory.get("source") in {"AIKosh KCC", "KCC-shaped synthetic smoke fallback"})
     frames = generate_synthetic_video(duration_s=6.0, fps=30.0, bpm=72.0)
     pest_audio = generate_synthetic_audio(pest=True)
     clear_audio = generate_synthetic_audio(pest=False)
@@ -84,7 +93,10 @@ def build_report() -> dict[str, Any]:
         "latency_ms": latencies,
         "sample_metrics": {"drishti_bpm": drishti.bpm, "khet_pest_probability": pest_prediction.pest_probability, "sarkar_risk_score": risk["risk_score"]},
         "confusion_matrices": confusion,
-        "fairness_note": "Synthetic smoke corpus only. Add stratified, consented AIKosh labels by crop, language, skin tone, lighting, device, and region before making population-level claims.",
+        "kcc_provenance": kcc_slice.to_dict(),
+        "kcc_advisory_evaluation": {"records": len(kcc_slice.records), "nonempty_advisories": advisory_hits, "grounded_source_hits": advisory_source_hits},
+        "kcc_scheme_evaluation": kcc_scheme,
+        "fairness_note": "KCC query-answer coverage is not a clinical or population-level fairness claim. Add stratified, consented labels by crop, language, skin tone, lighting, device, and region before making population-level claims.",
     }
 
 
@@ -92,8 +104,8 @@ def markdown_report(report: dict[str, Any]) -> str:
     lines = [
         "# BHARAT-OS Benchmark & Fairness Report",
         "",
-        f"Generated: `{report['generated_at']}`  ",
-        "This is a local synthetic smoke report, not a clinical or population-level fairness claim.",
+        f"Generated: `{report['generated_at']}`",
+        f"KCC source: **{report['kcc_provenance']['source']}**; dataset `{report['kcc_provenance']['dataset_id']}` under **{report['kcc_provenance']['license']}**.",
         "",
         "## Runtime budget",
         "",
@@ -114,6 +126,11 @@ def markdown_report(report: dict[str, Any]) -> str:
         for label, row in zip(matrix["labels"], matrix["matrix"]):
             lines.append("| " + label + " | " + " | ".join(str(value) for value in row) + " |")
         lines.append("")
+    lines += ["## KCC grounding and scheme evaluation", "", f"The slice contains **{report['kcc_provenance']['record_count']}** sanitized records across **{report['kcc_provenance']['district_count']}** districts and **{report['kcc_provenance']['crop_count']}** crops; Uttar Pradesh priority hits: **{report['kcc_provenance']['up_priority_hits']}**.", "", f"Khet advisory source hits: **{report['kcc_advisory_evaluation']['grounded_source_hits']} / {report['kcc_advisory_evaluation']['records']}**.", "", "| Topic | Queries | Answer signal | Coverage |", "| --- | ---: | ---: | ---: |"]
+    for topic, metrics in report["kcc_scheme_evaluation"]["by_topic"].items():
+        coverage = "n/a" if metrics["coverage"] is None else metrics["coverage"]
+        lines.append(f"| {topic} | {metrics['queries']} | {metrics['answer_signal']} | {coverage} |")
+    lines.append("")
     lines += ["## Fairness and data limitations", "", report["fairness_note"], ""]
     return "\n".join(lines)
 

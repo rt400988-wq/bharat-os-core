@@ -12,3 +12,5 @@ frontend/dist/
 .ruff_cache/
 .DS_Store
 benchmarks/results/*.tmp
+data/kcc/*
+!data/kcc/.gitkeep

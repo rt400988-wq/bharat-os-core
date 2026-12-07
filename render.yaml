@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: bharat-os-core
+    env: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "3000"
+      - key: AIKOSH_API_KEY
+        sync: false

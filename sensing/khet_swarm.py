@@ -8,6 +8,8 @@ import numpy as np
 from scipy import signal
 from scipy.fftpack import dct
 
+from datasets.aikosh_adapter import KCCDatasetSlice, load_kcc_slice
+
 try:  # librosa is used when available; scipy fallback keeps edge demos resilient.
     import librosa
 except Exception:  # pragma: no cover - environment-specific fallback
@@ -130,7 +132,9 @@ class CompactPestClassifier:
 
 def analyze_audio(y: np.ndarray, sr: int = 16000, crop: str = "wheat") -> KhetPrediction:
     features = extract_features(y, sr)
-    return CompactPestClassifier().predict(features, crop=crop)
+    prediction = CompactPestClassifier().predict(features, crop=crop)
+    prediction.advisory = advisory_for_crop(crop, "en", prediction.label)
+    return prediction
 
 
 def generate_synthetic_audio(duration_s: float = 3.0, sr: int = 16000, pest: bool = True, seed: int = 5) -> np.ndarray:
@@ -144,10 +148,37 @@ def generate_synthetic_audio(duration_s: float = 3.0, sr: int = 16000, pest: boo
     return (base + 0.01 * rng.normal(size=t.size)).astype(np.float32)
 
 
-def advisory_for_crop(crop: str, language: str = "en", label: str = "pest anomaly") -> dict[str, str]:
+def _kcc_advisory(crop: str, language: str, label: str, kcc_slice: KCCDatasetSlice) -> dict[str, str] | None:
+    crop_tokens = {token for token in crop.lower().split() if len(token) > 2}
+    pest_terms = ("pest", "borer", "rust", "कीट", "रोग", "कीड़ा")
+    candidates = []
+    for record in kcc_slice.records:
+        haystack = f"{record.crop} {record.query} {record.answer}".lower()
+        crop_match = not crop_tokens or any(token in haystack for token in crop_tokens)
+        pest_match = "pest" in label and any(term in haystack for term in pest_terms)
+        if crop_match and (pest_match or "clear" not in label):
+            candidates.append(record)
+    if not candidates:
+        return None
+    candidates.sort(key=lambda record: (0 if record.language == language else 1, record.district.lower(), record.record_id))
+    chosen = candidates[0]
+    return {
+        "crop": crop,
+        "language": language,
+        "message": chosen.answer,
+        "source": "AIKosh KCC" if kcc_slice.source == "aikosh" else "KCC-shaped synthetic smoke fallback",
+        "district": chosen.district,
+        "query": chosen.query,
+    }
+
+
+def advisory_for_crop(crop: str, language: str = "en", label: str = "pest anomaly", kcc_slice: KCCDatasetSlice | None = None) -> dict[str, str]:
     key = "pest" if "pest" in label else "clear" if "clear" in label else "uncertain"
+    kcc_advisory = _kcc_advisory(crop, language, label, kcc_slice or load_kcc_slice(limit=64, download=False))
+    if kcc_advisory:
+        return kcc_advisory
     text = ADVISORIES[key].get(language, ADVISORIES[key]["en"])
-    return {"crop": crop, "language": language, "message": text}
+    return {"crop": crop, "language": language, "message": text, "source": "built-in offline advisory"}
 
 
 if __name__ == "__main__":

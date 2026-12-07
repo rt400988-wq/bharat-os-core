@@ -113,6 +113,52 @@ def match_schemes(profile: dict[str, Any]) -> list[dict[str, Any]]:
     return sorted(results, key=lambda item: (item["eligible"], item["match_score"]), reverse=True)
 
 
+KCC_SCHEME_TOPICS = {
+    "pm-kisan": {
+        "query_terms": ("pm-kisan", "pm kisan", "सम्मान निधि", "samman nidhi"),
+        "answer_terms": ("pm-kisan", "pm kisan", "सम्मान निधि", "portal", "land", "bank"),
+    },
+    "crop-insurance": {
+        "query_terms": ("insurance", "crop insurance", "fasal bima", "फसल बीमा", "बीमा"),
+        "answer_terms": ("insurance", "bima", "बीमा", "official", "नुकसान", "claim"),
+    },
+    "state-subsidy": {
+        "query_terms": ("subsidy", "subsidies", "अनुदान", "सब्सिडी", "state scheme", "राज्य योजना"),
+        "answer_terms": ("subsidy", "अनुदान", "सब्सिडी", "horticulture", "district", "जिला", "official"),
+    },
+}
+
+
+def evaluate_kcc_scheme_queries(kcc_slice: Any | None = None) -> dict[str, Any]:
+    """Measure whether KCC answers address common scheme/subsidy query topics."""
+    if kcc_slice is None:
+        from datasets.aikosh_adapter import load_kcc_slice
+        kcc_slice = load_kcc_slice(limit=128, download=False)
+    by_topic: dict[str, dict[str, Any]] = {topic: {"queries": 0, "answer_signal": 0} for topic in KCC_SCHEME_TOPICS}
+    examples: list[dict[str, Any]] = []
+    for record in kcc_slice.records:
+        query = record.query.lower()
+        answer = record.answer.lower()
+        for topic, vocabulary in KCC_SCHEME_TOPICS.items():
+            if not any(term in query for term in vocabulary["query_terms"]):
+                continue
+            by_topic[topic]["queries"] += 1
+            addressed = int(any(term in answer for term in vocabulary["answer_terms"]))
+            by_topic[topic]["answer_signal"] += addressed
+            if len(examples) < 12:
+                examples.append({"topic": topic, "record_id": record.record_id, "district": record.district, "query": record.query, "answer_signal": bool(addressed)})
+    for metrics in by_topic.values():
+        metrics["coverage"] = round(metrics["answer_signal"] / metrics["queries"], 3) if metrics["queries"] else None
+    return {
+        "dataset_id": kcc_slice.dataset_id,
+        "license": kcc_slice.license,
+        "source": kcc_slice.source,
+        "evaluated_records": len(kcc_slice.records),
+        "by_topic": by_topic,
+        "examples": examples,
+    }
+
+
 SCAM_TERMS = {
     "otp": 18,
     "one time password": 18,

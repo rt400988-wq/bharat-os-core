@@ -56,7 +56,7 @@ bharat-os-core/
 ├── action/sarkar_os.py          # PII redaction, scheme matcher, scam risk
 ├── backend/main.py              # FastAPI routes and bundled static serving
 ├── benchmarks/evaluate.py       # latency, memory, confusion matrix report
-├── datasets/aikosh_adapter.py   # metadata-only AIKosh manifest hook
+├── datasets/aikosh_adapter.py   # AIKosh SDK download, sanitization, stratified KCC slice
 ├── frontend/src/App.jsx         # responsive dashboard and live modes
 ├── frontend/src/styles.css      # Civic Signal Console visual system
 ├── sensing/drishti_pulse.py     # rPPG + facial kinematics
@@ -106,6 +106,10 @@ docker run --rm -p 3000:3000 bharat-os-core
 
 The container serves both the React bundle and `/api/*` from the FastAPI process. Set `PORT` at runtime if the host platform provides a different port.
 
+### Render
+
+`render.yaml` defines a Docker web service using the existing `Dockerfile`, binds the platform-provided `PORT` (defaulting to `3000`), and configures `/api/health` as the health check. Set the optional `AIKOSH_API_KEY` environment variable in Render to download and evaluate the official KCC dataset at runtime; keep raw downloads outside Git.
+
 ## API surface
 
 - `GET /api/health` — service status and local-processing declaration.
@@ -119,16 +123,18 @@ The container serves both the React bundle and `/api/*` from the FastAPI process
 - `GET /api/benchmarks/report` — most recent benchmark JSON.
 - `GET /api/docs` — FastAPI OpenAPI UI.
 
-## AIKosh dataset integration hooks
+## AIKosh KCC dataset integration
 
-The current demo uses `generate_synthetic_video()` and `generate_synthetic_audio()` so it can run headless in a hackathon or CI runner. The intended AIKosh integration boundary is deliberately small. `datasets/aikosh_adapter.py` provides a metadata-only CSV manifest reader that requires an explicit `consented=true` flag and exposes the recommended stratification keys; it never opens raw face, voice, or PII payloads.
+The Khet and Sarkar paths are grounded in the official IndiaAI AIKosh **Kisan Call Centre (KCC) - Transcripts of farmers queries and answers** dataset, identifier `533a1a9c-0e1a-4242-b8ab-92fffb50ef13`, licensed under the **Open Government License, India**. `datasets/aikosh_adapter.py` calls `aikosh.set_access_key(os.environ["AIKOSH_API_KEY"])`, fetches `aikosh.get_metadata("dataset", DATASET_ID)`, downloads to `./data/kcc/`, strips Aadhaar and phone patterns, and selects a deterministic district/crop-stratified slice with Uttar Pradesh districts prioritized when present. `data/kcc/*` is gitignored; only `.gitkeep` is tracked.
+
+When `AIKOSH_API_KEY` is unset, unavailable, or the SDK cannot retrieve usable tabular files, the loader returns a deterministic five-record synthetic KCC-shaped smoke slice. Reports always label `source` as `aikosh` or `synthetic_fallback`, so CI results must not be presented as a real-data evaluation when the fallback is used.
 
 1. **Drishti:** convert consented AIKosh video samples into OpenCV BGR frames and call `analyze_frames(frames, fps)`. Keep lighting, camera type, skin-tone strata, and motion metadata in the evaluation manifest.
 2. **Khet:** convert labelled WAV/FLAC recordings into `(samples, sample_rate)` and call `extract_features(samples, sr)` or `analyze_audio(samples, sr, crop)`. Keep crop, pest class, microphone/device, wind, and machinery metadata.
 3. **Sarkar:** map consented Hindi/English transcript rows into `score_transcript(text)` and keep the intended label taxonomy separate from the rule engine.
-4. **Benchmarks:** extend `build_report()` with a manifest loader that emits one confusion matrix per crop, language, device, lighting bucket, and region. Do not aggregate away small or under-represented groups.
+4. **Benchmarks:** `build_report()` records dataset provenance, district/crop counts, UP priority hits, KCC advisory grounding, and coverage of PM-KISAN, crop-insurance, and state-subsidy query topics. Do not aggregate away small or under-represented groups in a production evaluation.
 
-A production adapter should live outside the core modules, for example `datasets/aikosh_adapter.py`, and must never commit raw PII, faces, voices, or personally identifying metadata. Store only dataset IDs, consent status, label provenance, and reproducible split manifests.
+The adapter never commits raw PII or transcript files. Source notes and SDK references are kept in `docs/aikosh_sources.md`; the raw download directory remains local and ignored.
 
 ## Evaluation and fairness
 
@@ -143,7 +149,7 @@ The command writes:
 - `benchmarks/results/report.json` — machine-readable latency, memory, sample metrics, and confusion matrices.
 - `benchmarks/results/report.md` — judge-friendly Markdown report.
 
-The memory guard measures process RSS and checks it against 2048 MB. This is a smoke check, not a guarantee for every deployment configuration. Before presenting fairness claims, use consented stratified validation data and report confidence intervals, missingness, false-positive/false-negative rates, and subgroup performance. The UI intentionally labels the synthetic report as such.
+The memory guard measures process RSS and checks it against 2048 MB. This is a smoke check, not a guarantee for every deployment configuration. Before presenting fairness claims, use consented stratified validation data and report confidence intervals, missingness, false-positive/false-negative rates, and subgroup performance. The report explicitly identifies the KCC dataset ID, license, and whether real AIKosh data or the synthetic fallback was used.
 
 ## Safety and limitations
 

@@ -56,6 +56,7 @@ bharat-os-core/
 ├── action/sarkar_os.py          # PII redaction, scheme matcher, scam risk
 ├── backend/main.py              # FastAPI routes and bundled static serving
 ├── benchmarks/evaluate.py       # latency, memory, confusion matrix report
+├── datasets/aikosh_adapter.py   # metadata-only AIKosh manifest hook
 ├── frontend/src/App.jsx         # responsive dashboard and live modes
 ├── frontend/src/styles.css      # Civic Signal Console visual system
 ├── sensing/drishti_pulse.py     # rPPG + facial kinematics
@@ -120,7 +121,7 @@ The container serves both the React bundle and `/api/*` from the FastAPI process
 
 ## AIKosh dataset integration hooks
 
-The current demo uses `generate_synthetic_video()` and `generate_synthetic_audio()` so it can run headless in a hackathon or CI runner. The intended AIKosh integration boundary is deliberately small:
+The current demo uses `generate_synthetic_video()` and `generate_synthetic_audio()` so it can run headless in a hackathon or CI runner. The intended AIKosh integration boundary is deliberately small. `datasets/aikosh_adapter.py` provides a metadata-only CSV manifest reader that requires an explicit `consented=true` flag and exposes the recommended stratification keys; it never opens raw face, voice, or PII payloads.
 
 1. **Drishti:** convert consented AIKosh video samples into OpenCV BGR frames and call `analyze_frames(frames, fps)`. Keep lighting, camera type, skin-tone strata, and motion metadata in the evaluation manifest.
 2. **Khet:** convert labelled WAV/FLAC recordings into `(samples, sample_rate)` and call `extract_features(samples, sr)` or `analyze_audio(samples, sr, crop)`. Keep crop, pest class, microphone/device, wind, and machinery metadata.

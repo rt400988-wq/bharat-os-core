@@ -106,6 +106,20 @@ docker run --rm -p 3000:3000 bharat-os-core
 
 The container serves both the React bundle and `/api/*` from the FastAPI process. Set `PORT` at runtime if the host platform provides a different port.
 
+### 4-CPU, 8 GB RAM, 20 GB VM
+
+Copy `.env.example` to `.env` and replace the sample address with the VM public IP in sslip.io form:
+
+```bash
+cp .env.example .env
+# Edit DOMAIN=VM_PUBLIC_IP.sslip.io and optionally set AIKOSH_API_KEY
+./scripts/deploy_vm.sh
+```
+
+`docker-compose.vm.yml` runs the app with `caddy:alpine`. Caddy listens on ports 80 and 443 and obtains Automatic HTTPS for `DOMAIN`, so browser webcam and microphone permissions work on the Drishti Pulse and Khet Swarm pages. The script checks free disk space, fast-forwards `main`, rebuilds the app, runs `python benchmarks/evaluate.py` inside the app container, and prunes dangling Docker images.
+
+The AIKosh adapter requires at least 500 MB of free space before a download. After selecting the stratified sanitized slice, it deletes the archive and extracted raw files and keeps only a compact JSONL slice in `data/kcc/`. The directory is mounted into the app container and remains outside Git.
+
 ### Render
 
 `render.yaml` defines a Docker web service using the existing `Dockerfile`, binds the platform-provided `PORT` (defaulting to `3000`), and configures `/api/health` as the health check. Set the optional `AIKOSH_API_KEY` environment variable in Render to download and evaluate the official KCC dataset at runtime; keep raw downloads outside Git.

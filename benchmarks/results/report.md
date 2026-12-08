@@ -1,11 +1,11 @@
 # BHARAT-OS Benchmark & Fairness Report
 
-Generated: `2026-12-07T18:02:32Z`
+Generated: `2026-12-08T16:47:35Z`
 KCC source: **synthetic_fallback**; dataset `533a1a9c-0e1a-4242-b8ab-92fffb50ef13` under **Open Government License, India**.
 
 ## Runtime budget
 
-- Resident RSS: **259.37 MB**
+- Resident RSS: **256.46 MB**
 - Memory ceiling: **2048 MB**
 - Under 2 GB: **PASS**
 
@@ -13,9 +13,9 @@ KCC source: **synthetic_fallback**; dataset `533a1a9c-0e1a-4242-b8ab-92fffb50ef1
 
 | Module | Mean (ms) | P95 (ms) | Min (ms) |
 | --- | ---: | ---: | ---: |
-| drishti_rppg | 13.223 | 13.639 | 12.86 |
-| khet_bioacoustic | 352.093 | 926.263 | 14.262 |
-| sarkar_risk | 0.051 | 0.125 | 0.007 |
+| drishti_rppg | 13.793 | 14.091 | 13.526 |
+| khet_bioacoustic | 362.655 | 954.11 | 14.484 |
+| sarkar_risk | 0.05 | 0.12 | 0.006 |
 
 ## Confusion matrices
 

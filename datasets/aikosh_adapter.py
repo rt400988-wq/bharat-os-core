@@ -10,6 +10,7 @@ import csv
 import json
 import os
 import re
+import shutil
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Iterable, Iterator
@@ -18,6 +19,8 @@ DATASET_ID = "533a1a9c-0e1a-4242-b8ab-92fffb50ef13"
 DATASET_LICENSE = "Open Government License, India"
 DATASET_NAME = "Kisan Call Centre (KCC) - Transcripts of farmers queries and answers"
 DATA_ROOT = Path(__file__).resolve().parents[1] / "data" / "kcc"
+MAX_KCC_WORKING_SET_BYTES = 500 * 1024 * 1024
+COMPACT_SLICE_NAME = "kcc_slice.jsonl"
 
 
 @dataclass(frozen=True)
@@ -103,8 +106,48 @@ def download_aikosh_dataset(destination: str | Path = DATA_ROOT, api_key: str | 
         return {"status": "synthetic_fallback", "reason": "aikosh package is not installed"}
     destination_path = Path(destination)
     destination_path.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(destination_path).free < MAX_KCC_WORKING_SET_BYTES:
+        return {"status": "synthetic_fallback", "reason": "less than 500 MB of free disk space"}
     _configure_sdk(aikosh, key)
     return aikosh.download({"type": "dataset", "identifier": DATASET_ID, "destination_path": str(destination_path)})
+
+
+def _clear_download_artifacts(root: Path) -> None:
+    """Remove archives and extracted raw files, preserving only the directory marker."""
+    root.mkdir(parents=True, exist_ok=True)
+    for path in sorted(root.iterdir(), reverse=True):
+        if path.name == ".gitkeep":
+            continue
+        if path.is_dir():
+            shutil.rmtree(path, ignore_errors=True)
+        else:
+            try:
+                path.unlink()
+            except OSError:
+                pass
+
+
+def _write_compact_slice(root: Path, records: list[KCCRecord]) -> None:
+    """Persist only sanitized rows needed by the app, then delete raw download artifacts."""
+    compact_path = root / COMPACT_SLICE_NAME
+    compact_payload = "".join(json.dumps(record.to_dict(), ensure_ascii=False) + "\n" for record in records)
+    for path in sorted(root.iterdir(), reverse=True):
+        if path.name in {".gitkeep", COMPACT_SLICE_NAME}:
+            continue
+        if path.is_dir():
+            shutil.rmtree(path, ignore_errors=True)
+        else:
+            try:
+                path.unlink()
+            except OSError:
+                pass
+    compact_path.write_text(compact_payload, encoding="utf-8")
+    if _directory_size(root) > MAX_KCC_WORKING_SET_BYTES:
+        raise RuntimeError("compacted KCC slice exceeds the 500 MB disk guardrail")
+
+
+def _directory_size(root: Path) -> int:
+    return sum(path.stat().st_size for path in root.rglob("*") if path.is_file())
 
 
 def _clean_text(value: Any) -> str:
@@ -222,11 +265,15 @@ def load_kcc_slice(limit: int = 64, api_key: str | None = None, download: bool =
     try:
         metadata = fetch_aikosh_metadata(key)
         download_result = download_aikosh_dataset(DATA_ROOT, key) if download else {"status": "metadata_only"}
+        if _directory_size(DATA_ROOT) > MAX_KCC_WORKING_SET_BYTES:
+            raise RuntimeError("AIKosh download exceeded the 500 MB working-set guardrail")
         real_records = select_stratified_records(iter_downloaded_records(DATA_ROOT), limit)
         if real_records:
+            _write_compact_slice(DATA_ROOT, real_records)
             return KCCDatasetSlice(real_records, "aikosh", metadata=metadata, download_result=download_result)
         return KCCDatasetSlice(select_stratified_records(synthetic_kcc_records(), limit), "synthetic_fallback", metadata=metadata, download_result=download_result)
     except Exception as exc:  # CI and offline demo must remain deterministic.
+        _clear_download_artifacts(DATA_ROOT)
         records = select_stratified_records(synthetic_kcc_records(), limit)
         return KCCDatasetSlice(records, "synthetic_fallback", metadata=None, download_result={"status": "synthetic_fallback", "reason": str(exc)})
 

@@ -4,19 +4,20 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: '#0b1117',
-        panel: '#111b24',
-        line: '#26333d',
-        saffron: '#f5a524',
-        signal: '#2dd4bf',
-        mist: '#a5b4c0',
+        ink: '#F8FAFC',
+        panel: '#FFFFFF',
+        line: '#CBD5E1',
+        navy: '#0F294A',
+        krishi: '#15803D',
+        saffron: '#CA8A04',
+        mist: '#64748B',
       },
       fontFamily: {
-        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        display: ['Space Grotesk', 'Inter', 'ui-sans-serif', 'sans-serif'],
+        sans: ['Inter', 'Noto Sans Devanagari', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        display: ['Inter', 'Noto Sans Devanagari', 'ui-sans-serif', 'sans-serif'],
       },
       boxShadow: {
-        glow: '0 0 0 1px rgba(45,212,191,.18), 0 16px 50px rgba(0,0,0,.28)',
+        glow: '0 4px 16px rgba(15,41,74,.04)',
       },
     },
   },
